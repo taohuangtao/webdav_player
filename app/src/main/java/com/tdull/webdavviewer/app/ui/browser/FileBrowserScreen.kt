@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -156,7 +157,17 @@ fun FileBrowserScreen(
     LaunchedEffect(serverId) {
         serverId?.let { viewModel.selectServerById(it) }
     }
-    
+
+    // 统一返回逻辑：子目录返回上级，根目录退出浏览器
+    val handleBack: () -> Unit = {
+        if (currentPath != "/") {
+            viewModel.navigateUp()
+        } else {
+            onNavigateBack()
+        }
+    }
+    BackHandler(onBack = handleBack)
+
     // 文件列表变化时加载收藏状态和下载状态
     LaunchedEffect(uiState.files) {
         if (uiState.files.isNotEmpty()) {
@@ -182,7 +193,7 @@ fun FileBrowserScreen(
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = handleBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "返回",
