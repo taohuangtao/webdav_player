@@ -14,10 +14,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -64,6 +68,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.tdull.webdavviewer.app.data.model.BrowserLayoutMode
 import com.tdull.webdavviewer.app.data.model.DownloadState
 import com.tdull.webdavviewer.app.data.model.MediaShareRequest
@@ -167,6 +172,40 @@ fun FileBrowserScreen(
         }
     }
     BackHandler(onBack = handleBack)
+
+    // 文件列表滚动位置：按当前目录与布局模式从 ViewModel 恢复，目录切换时重建 state
+    val listState = key(currentPath) {
+        val saved = viewModel.getScrollPosition(currentPath, BrowserLayoutMode.LIST)
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = saved.index,
+            initialFirstVisibleItemScrollOffset = saved.offset
+        )
+    }
+    val gridState = key(currentPath) {
+        val saved = viewModel.getScrollPosition(currentPath, BrowserLayoutMode.GRID)
+        rememberLazyGridState(
+            initialFirstVisibleItemIndex = saved.index,
+            initialFirstVisibleItemScrollOffset = saved.offset
+        )
+    }
+    LaunchedEffect(listState, currentPath) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (index, offset) ->
+                if (uiState.files.isNotEmpty()) {
+                    viewModel.saveScrollPosition(currentPath, BrowserLayoutMode.LIST, index, offset)
+                }
+            }
+    }
+    LaunchedEffect(gridState, currentPath) {
+        snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (index, offset) ->
+                if (uiState.files.isNotEmpty()) {
+                    viewModel.saveScrollPosition(currentPath, BrowserLayoutMode.GRID, index, offset)
+                }
+            }
+    }
 
     // 文件列表变化时加载收藏状态和下载状态
     LaunchedEffect(uiState.files) {
@@ -287,6 +326,8 @@ fun FileBrowserScreen(
                         files = uiState.files,
                         layoutMode = uiState.layoutMode,
                         gridColumns = uiState.gridColumns,
+                        listState = listState,
+                        gridState = gridState,
                         videoPreviews = videoPreviews,
                         favoriteStates = favoriteStates,
                         downloadStates = downloadStates,
@@ -520,6 +561,8 @@ private fun FileList(
     files: List<WebDAVResource>,
     layoutMode: BrowserLayoutMode,
     gridColumns: Int,
+    listState: LazyListState,
+    gridState: LazyGridState,
     videoPreviews: Map<String, List<String>>,
     favoriteStates: Map<String, Boolean>,
     downloadStates: Map<String, DownloadState>,
@@ -538,6 +581,7 @@ private fun FileList(
 ) {
     if (layoutMode == BrowserLayoutMode.GRID) {
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(gridColumns),
             modifier = Modifier
                 .fillMaxSize()
@@ -580,6 +624,7 @@ private fun FileList(
         }
     } else {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .wrapContentHeight()

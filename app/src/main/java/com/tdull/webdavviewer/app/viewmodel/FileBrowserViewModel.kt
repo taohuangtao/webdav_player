@@ -60,6 +60,8 @@ data class FileBrowserUiState(
     val pendingUploadBatch: PendingUploadBatch? = null
 )
 
+data class BrowserScrollPosition(val index: Int, val offset: Int)
+
 data class PendingUploadBatch(
     val serverConfig: ServerConfig,
     val targetDirectory: String,
@@ -96,6 +98,17 @@ class FileBrowserViewModel @Inject constructor(
 
     // 路径历史栈，用于返回上一级
     private val pathStack = mutableListOf<String>()
+
+    // 文件列表滚动位置，按"目录路径 + 布局模式"分别保留
+    private val scrollPositions = mutableMapOf<String, BrowserScrollPosition>()
+
+    fun saveScrollPosition(path: String, layoutMode: BrowserLayoutMode, index: Int, offset: Int) {
+        scrollPositions["$path|$layoutMode"] = BrowserScrollPosition(index, offset)
+    }
+
+    fun getScrollPosition(path: String, layoutMode: BrowserLayoutMode): BrowserScrollPosition {
+        return scrollPositions["$path|$layoutMode"] ?: BrowserScrollPosition(0, 0)
+    }
 
     // 当前服务器配置
     private var currentServerConfig: ServerConfig? = null
